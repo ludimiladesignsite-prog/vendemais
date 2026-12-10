@@ -1,5 +1,18 @@
 // Cliente HTTP do VendeMais: todas as chamadas passam por POST /actions
 // com JSON { "action": "<nome>", ...args } e sessão por cookie httpOnly.
+//
+// CONTRATO DE RESPOSTA (server/src/actions.ts): o servidor devolve
+// envelopes NOMEADOS — { user }, { stores }, { store }, { products },
+// { plans }, { sales }, { categories }, { invoices }, { paymentLinks },
+// { payments }, { fintech }, { fiscalConfig }, { payment }, { product },
+// { category }, { invoice }, { paymentLink }, { sale } — e NUNCA uma
+// chave "data". Por isso cada método abaixo informa a chave (pick) que
+// deve ser desembrulhada; sem pick, devolve o corpo cru (usado nas
+// respostas multi-chave como { store, trialEndsAt } ou { key, url }).
+// Antes deste ajuste o client devolvia o envelope inteiro: getMe()
+// entregava { user, userEmail } (e-mail undefined -> ADM não reconhecido)
+// e listMyStores() entregava { stores: [] } (objeto, length undefined ->
+// nem a lista nem o formulário "Crie sua primeira loja" renderizavam).
 
 export interface ApiError {
   message: string;
@@ -8,6 +21,7 @@ export interface ApiError {
 export async function callAction<T = any>(
   action: string,
   args: Record<string, any> = {},
+  pick?: string,
 ): Promise<T> {
   const res = await fetch('/actions', {
     method: 'POST',
@@ -23,14 +37,15 @@ export async function callAction<T = any>(
   }
   if (!res.ok) {
     throw new Error(
-      (data && (data.error || data.message)) ||
+      (data && (data.message || data.error)) ||
         `Falha na ação "${action}" (HTTP ${res.status})`,
     );
   }
   if (data && data.ok === false) {
-    throw new Error(data.error || data.message || `Falha na ação "${action}"`);
+    throw new Error(data.message || data.error || `Falha na ação "${action}"`);
   }
-  return (data && 'data' in data ? data.data : data) as T;
+  const payload = data && 'data' in data ? data.data : data;
+  return (pick ? payload?.[pick] : payload) as T;
 }
 
 // ---- Auth ----
@@ -40,27 +55,27 @@ export const api = {
   login: (args: { email: string; password: string }) =>
     callAction('login', args),
   logout: () => callAction('logout'),
-  getMe: () => callAction<User>('getMe'),
+  getMe: () => callAction<User>('getMe', {}, 'user'),
 
   // ---- Stores ----
-  listMyStores: () => callAction<Store[]>('listMyStores'),
+  listMyStores: () => callAction<Store[]>('listMyStores', {}, 'stores'),
   createStore: (args: { name: string; ownerName: string }) =>
-    callAction<Store>('createStore', args),
+    callAction<Store>('createStore', args, 'store'),
   updateStore: (args: { storeId: string | number } & Record<string, any>) =>
-    callAction<Store>('updateStore', args),
+    callAction<Store>('updateStore', args, 'store'),
   setStoreLogo: (args: { storeId: string | number; imageBase64: string; ext: string }) =>
     callAction('setStoreLogo', args),
   setThemeColor: (args: { storeId: string | number; color: string }) =>
-    callAction('setThemeColor', args),
+    callAction('setThemeColor', args, 'store'),
   setStoreContacts: (args: {
     storeId: string | number;
     instagram?: string;
     whatsapp?: string;
     pixKey?: string;
     cardLink?: string;
-  }) => callAction('setStoreContacts', args),
+  }) => callAction('setStoreContacts', args, 'store'),
   setAnnouncement: (args: { storeId: string | number; announcement: string }) =>
-    callAction('setAnnouncement', args),
+    callAction('setAnnouncement', args, 'store'),
   startTrial: (args: { storeId: string | number }) =>
     callAction('startTrial', args),
   getStorefront: (args: { storeId: string | number }) =>
@@ -68,11 +83,11 @@ export const api = {
 
   // ---- Products ----
   listProducts: (args: { storeId: string | number; category?: string }) =>
-    callAction<Product[]>('listProducts', args),
+    callAction<Product[]>('listProducts', args, 'products'),
   createProduct: (args: Record<string, any>) =>
-    callAction<Product>('createProduct', args),
+    callAction<Product>('createProduct', args, 'product'),
   updateProduct: (args: { id: string | number } & Record<string, any>) =>
-    callAction<Product>('updateProduct', args),
+    callAction<Product>('updateProduct', args, 'product'),
   deleteProduct: (args: { id: string | number }) =>
     callAction('deleteProduct', args),
   uploadImage: (args: {
@@ -84,66 +99,66 @@ export const api = {
 
   // ---- Sales ----
   listSales: (args: { storeId: string | number }) =>
-    callAction<Sale[]>('listSales', args),
+    callAction<Sale[]>('listSales', args, 'sales'),
   createSale: (args: { storeId: string | number; productId: string | number; quantity: number }) =>
-    callAction<Sale>('createSale', args),
+    callAction<Sale>('createSale', args, 'sale'),
 
   // ---- Categories ----
   listCategories: (args: { storeId: string | number }) =>
-    callAction<Category[]>('listCategories', args),
+    callAction<Category[]>('listCategories', args, 'categories'),
   createCategory: (args: { storeId: string | number; name: string }) =>
-    callAction<Category>('createCategory', args),
+    callAction<Category>('createCategory', args, 'category'),
   renameCategory: (args: { id: string | number; name: string }) =>
-    callAction('renameCategory', args),
+    callAction('renameCategory', args, 'category'),
   deleteCategory: (args: { id: string | number }) =>
     callAction('deleteCategory', args),
 
   // ---- Plans / payments ----
-  getPlans: () => callAction<Plan[]>('getPlans'),
+  getPlans: () => callAction<Plan[]>('getPlans', {}, 'plans'),
   createPayment: (args: { storeId: string | number; planId: string | number; method: string }) =>
     callAction<Payment>('createPayment', args),
   listPayments: (args: { storeId: string | number }) =>
-    callAction<Payment[]>('listPayments', args),
+    callAction<Payment[]>('listPayments', args, 'payments'),
 
   // ---- Admin ----
-  adminListStores: () => callAction<Store[]>('adminListStores'),
-  adminListPending: () => callAction<Payment[]>('adminListPending'),
+  adminListStores: () => callAction<Store[]>('adminListStores', {}, 'stores'),
+  adminListPending: () => callAction<Payment[]>('adminListPending', {}, 'payments'),
   adminActivate: (args: { storeId: string | number; days: number }) =>
-    callAction('adminActivate', args),
+    callAction('adminActivate', args, 'store'),
   adminSetPlanDays: (args: { storeId: string | number; days: number }) =>
-    callAction('adminSetPlanDays', args),
-  getAdminFintech: () => callAction<Fintech>('getAdminFintech'),
+    callAction('adminSetPlanDays', args, 'store'),
+  getAdminFintech: () => callAction<Fintech>('getAdminFintech', {}, 'fintech'),
   saveAdminFintech: (args: {
     accountName: string;
     accountEmail: string;
     pixKey: string;
     paymentLink: string;
     accountId: string;
-  }) => callAction('saveAdminFintech', args),
+  }) => callAction('saveAdminFintech', args, 'fintech'),
   adminReleasePayment: (args: { paymentId: string | number }) =>
     callAction('adminReleasePayment', args),
 
   // ---- Invoices ----
   listInvoices: (args: { storeId: string | number }) =>
-    callAction<Invoice[]>('listInvoices', args),
+    callAction<Invoice[]>('listInvoices', args, 'invoices'),
   createInvoice: (args: Record<string, any>) =>
-    callAction<Invoice>('createInvoice', args),
+    callAction<Invoice>('createInvoice', args, 'invoice'),
   cancelInvoice: (args: { id: string | number }) =>
-    callAction('cancelInvoice', args),
+    callAction('cancelInvoice', args, 'invoice'),
   getFiscalConfig: (args: { storeId: string | number }) =>
-    callAction<FiscalConfig>('getFiscalConfig', args),
+    callAction<FiscalConfig>('getFiscalConfig', args, 'fiscalConfig'),
   saveFiscalConfig: (args: { storeId: string | number } & Record<string, any>) =>
-    callAction('saveFiscalConfig', args),
+    callAction('saveFiscalConfig', args, 'fiscalConfig'),
 
   // ---- Payment links (cobranças) ----
   listPaymentLinks: (args: { storeId: string | number }) =>
-    callAction<PaymentLink[]>('listPaymentLinks', args),
+    callAction<PaymentLink[]>('listPaymentLinks', args, 'paymentLinks'),
   createPaymentLink: (args: {
     storeId: string | number;
     title: string;
     amountCents: number;
     method: string;
-  }) => callAction<PaymentLink>('createPaymentLink', args),
+  }) => callAction<PaymentLink>('createPaymentLink', args, 'paymentLink'),
   deletePaymentLink: (args: { id: string | number }) =>
     callAction('deletePaymentLink', args),
 };

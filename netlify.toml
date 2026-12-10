@@ -18,7 +18,12 @@
   # render.yaml). O `pipefail` faz o build FALHAR se o download falhar
   # — sem ele, `curl | bash` com curl em erro rodaria bash vazio e o
   # build seguiria silenciosamente com um Bun errado/ausente.
-  command = 'export PATH="$HOME/.bun/bin:$PATH"; if ! bun --version >/dev/null 2>&1; then set -o pipefail; curl -fsSL https://bun.sh/install | bash -s "bun-v1.3.10"; export PATH="$HOME/.bun/bin:$PATH"; fi; bun install && bun run build && cd client && bun install && bun run build'
+  # O `bun run db:migrate` roda as 13 migrations em drizzle-pg/ contra o
+  # Neon usando a DATABASE_URL ja configurada como env var no painel do
+  # Netlify. E idempotente (pula as ja aplicadas) e vem ANTES do build
+  # do client, para o deploy nao subir com o banco vazio. Se a migration
+  # falhar, o `&&` derruba o build — o deploy nao vai ao ar sem tabelas.
+  command = 'export PATH="$HOME/.bun/bin:$PATH"; if ! bun --version >/dev/null 2>&1; then set -o pipefail; curl -fsSL https://bun.sh/install | bash -s "bun-v1.3.10"; export PATH="$HOME/.bun/bin:$PATH"; fi; bun install && bun run build && bun run db:migrate && cd client && bun install && bun run build'
 
 [build.environment]
   NODE_VERSION = "22"

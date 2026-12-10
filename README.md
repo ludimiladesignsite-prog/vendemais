@@ -124,3 +124,11 @@ periodicamente se precisar.
 ## Variáveis de ambiente
 
 Ver `.env.example` (todas documentadas, sem valores reais).
+
+## Deploy no Netlify (sem cartão) — alternativo ao Render
+
+Ver [`NETLIFY.md`](NETLIFY.md): `netlify.toml` (build + functions +
+redirects), functions em `netlify/functions/` (`POST /actions` e
+`GET /api/health`) e teste local com `bun run test:netlify`. O deploy
+Render (`render.yaml` + `standalone.ts`) continua intacto — a
+adaptação Netlify é aditiva e reaproveita o mesmo núcleo.

@@ -21,6 +21,7 @@
     "build:client": "bun run server/src/build-client.ts",
     "db:migrate": "bun run server/src/migrate.ts",
     "start": "bun run server/src/standalone.ts",
+    "test:netlify": "bun run scripts/test-netlify-functions.ts",
     "typecheck": "tsc --noEmit"
   },
   "type": "module",

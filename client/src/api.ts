@@ -311,18 +311,13 @@ export function formatBRL(cents: number | undefined | null): string {
   return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
+import { prepareImageForUpload } from './imageCompress';
+
 export function fileToBase64(file: File): Promise<{ base64: string; ext: string }> {
-  const ext = (file.name.split('.').pop() || 'png').toLowerCase();
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result || '');
-      const base64 = result.includes(',') ? result.split(',')[1] : result;
-      resolve({ base64, ext });
-    };
-    reader.onerror = () => reject(new Error('Não foi possível ler o arquivo.'));
-    reader.readAsDataURL(file);
-  });
+  // Comprime/redimensiona antes de gerar o base64 (ver imageCompress.ts):
+  // sem isso, fotos de celular estouram o limite de payload do Netlify
+  // Functions. Imagens já pequenas seguem sem alteração.
+  return prepareImageForUpload(file);
 }
 
 export function marginPct(priceCents: number, costCents: number): number {

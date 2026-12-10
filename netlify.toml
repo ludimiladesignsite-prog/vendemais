@@ -1,0 +1,50 @@
+# VendeMais no Netlify (plano gratuito, sem cartão) — ADITIVO ao deploy Render.
+# render.yaml, server/src/standalone.ts e o servidor Bun continuam intactos.
+#
+# O que este arquivo faz:
+# - build: instala o Bun, instala as dependências da raiz e do client e gera
+#   client/dist com o build real do React (nunca o placeholder).
+# - functions: empacota netlify/functions/*.ts (Node/Lambda) com esbuild.
+# - redirects: /actions e /api/health vao para as functions; o resto cai no
+#   SPA fallback. A ORDEM importa: os redirects de API vem ANTES do /*,
+#   senao o fallback engole as rotas da API.
+
+[build]
+  publish = "client/dist"
+  # Mesma sequencia do buildCommand do render.yaml, precedida da garantia
+  # de que o Bun existe: usa o Bun ja instalado (imagem de build do
+  # Netlify ou $HOME/.bun de um build anterior) e, se nao houver nenhum,
+  # instala o oficial fixado em 1.3.10 (igual ao BUN_VERSION do
+  # render.yaml). O `pipefail` faz o build FALHAR se o download falhar
+  # — sem ele, `curl | bash` com curl em erro rodaria bash vazio e o
+  # build seguiria silenciosamente com um Bun errado/ausente.
+  command = 'export PATH="$HOME/.bun/bin:$PATH"; if ! bun --version >/dev/null 2>&1; then set -o pipefail; curl -fsSL https://bun.sh/install | bash -s "bun-v1.3.10"; export PATH="$HOME/.bun/bin:$PATH"; fi; bun install && bun run build && cd client && bun install && bun run build'
+
+[build.environment]
+  NODE_VERSION = "22"
+  BUN_VERSION = "1.3.10"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+  # O `pg` NAO pode ser empacotado pelo esbuild em ESM: o bundle gerado
+  # quebra em runtime ("Dynamic require of events is not supported").
+  # Externo = o Netlify inclui node_modules/pg no zip da funcao e o Node
+  # carrega com require de verdade em runtime. drizzle-orm e zod continuam
+  # empacotados normalmente.
+
+[[redirects]]
+  from = "/actions"
+  to = "/.netlify/functions/actions"
+  status = 200
+
+[[redirects]]
+  from = "/api/health"
+  to = "/.netlify/functions/health"
+  status = 200
+
+# SPA fallback — SEMPRE por ultimo.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

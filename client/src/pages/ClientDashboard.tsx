@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   api,
   callAction,
-  fileToBase64,
   formatBRL,
   marginPct,
   type Category,
@@ -18,6 +17,7 @@ import {
   type User,
 } from '../api';
 import { Field, Modal } from '../components/ui';
+import { prepareImageForUpload } from '../imageCompress';
 import { Logo } from '../components/Logo';
 
 export type ClientTab =
@@ -425,7 +425,7 @@ function HomeTab({
 
   async function uploadLogo(file: File) {
     try {
-      const { base64, ext } = await fileToBase64(file);
+      const { base64, ext } = await prepareImageForUpload(file);
       await api.setStoreLogo({ storeId: store.id, imageBase64: base64, ext });
       flash('Logo atualizada!');
       onStoresChanged();
@@ -1201,7 +1201,7 @@ function ProdutosTab({
       let imageBase64: string | undefined;
       let imageExt: string | undefined;
       if (imageFile) {
-        const up = await fileToBase64(imageFile);
+        const up = await prepareImageForUpload(imageFile);
         imageBase64 = up.base64;
         imageExt = up.ext;
       }
